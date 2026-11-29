@@ -141,12 +141,8 @@ function quadroDesempenho(doc: jsPDF, todas: DesempenhoDisciplina[], trimestre: 
 
   const corpo: Parameters<typeof autoTable>[1]["body"] = [];
   for (const d of desempenho) {
-    const nota =
-      d.nota_ajustada !== null
-        ? `Nota ${numero(d.nota_final)} (ajustada; calculada ${numero(d.nota_calculada)})`
-        : d.nota_final !== d.nota_calculada
-          ? `Nota ${numero(d.nota_final)} (calculada ${numero(d.nota_calculada)})`
-          : `Nota ${numero(d.nota_final)}`;
+    // Para a família, só a nota que vale (arredondada ou ajustada); a conta fica nas telas do sistema.
+    const nota = `Nota ${d.nota_final.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}`;
     corpo.push([
       {
         content: `${limpar(d.disciplina_nome)}    ${nota}`,

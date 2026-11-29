@@ -6,6 +6,13 @@ Legenda: `[x]` feito · `[ ]` a fazer · `[~]` em andamento · 🚀 em produçã
 
 ## 🔧 Mudança atual
 
+### Relatório pedagógico: só a nota final — 29/11
+**Objetivo:** no PDF, "Nota 6" sem "(calculada 5,83)" nem "(ajustada…)"
+- [x] Combinar com o usuário
+- [x] Frontend (PDF): "Nota 8,0"
+- [x] Testar local
+- [ ] Commit + push / deploy + conferir
+
 ### Relatório da turma (A4 paisagem) — 28/11
 **Objetivo:** em Consultas › Boletim, tabela da turma no trimestre: Nº, aluno, Português, Faltas, Matemática, C. Humanas, C. Natureza + PDF
 - [x] Combinar com o usuário (faltas logo após Português; dentro da aba Boletim)
