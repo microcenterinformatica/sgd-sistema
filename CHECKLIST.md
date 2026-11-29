@@ -6,6 +6,31 @@ Legenda: `[x]` feito · `[ ]` a fazer · `[~]` em andamento · 🚀 em produçã
 
 ## 🔧 Mudança atual
 
+### Relatório da turma (A4 paisagem) — 28/11
+**Objetivo:** em Consultas › Boletim, tabela da turma no trimestre: Nº, aluno, Português, Faltas, Matemática, C. Humanas, C. Natureza + PDF
+- [x] Combinar com o usuário (faltas logo após Português; dentro da aba Boletim)
+- [x] Backend (nome e nº de chamada no desempenho)
+- [x] Frontend (tabela + PDF paisagem; 22 alunos em 1 folha)
+- [x] Testar local
+- [ ] Commit
+- [ ] Push / deploy + conferir
+
+### Arredondamento de notas (0,5 em 0,5, para cima) — 28/11
+**Objetivo:** nota do trimestre e média anual sobem para o próximo 0,5 (só a 1ª casa decimal conta)
+- [x] Combinar regra com o usuário (5,02→5 · 5,1→5,5 · 5,6→6; trimestre + média anual; aprovação usa a arredondada; ajuste manual não arredonda)
+- [x] Backend (boletim) + testes (17 novos)
+- [x] Frontend (mostrar "calculada X" quando arredondar; boletim, turma, relatório pedagógico)
+- [x] Testar local
+- [ ] Commit
+- [ ] Push / deploy + conferir
+
+### Relatório pedagógico em 1 folha A4 — 28/11
+**Objetivo:** relatório comum caber numa folha
+- [x] Cabeçalho compacto, tabela e faltas menores, assinaturas lado a lado, texto justificado; letra diminui até 9 se precisar
+- [x] Testar local (relatório real de 7 parágrafos coube em 1 folha)
+- [ ] Commit
+- [ ] Push / deploy (só frontend, sem migração) + conferir
+
 ### Observações Pedagógicas (relatório por trimestre) — 28/11
 **Objetivo:** professora escreve relatório por aluno/trimestre; PDF com notas do boletim
 - [x] Combinar regra/tela com o usuário (abaixo de Consultas; professora escreve, coord./admin leem; sem combinados; faltas do trimestre entre desempenho e texto)

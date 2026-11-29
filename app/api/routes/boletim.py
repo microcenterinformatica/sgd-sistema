@@ -16,6 +16,7 @@ from app.models.disciplina import Disciplina
 from app.models.lancamento import Lancamento
 from app.models.registro_disciplinar import RegistroDisciplinar
 from app.models.registro_falta import RegistroFalta
+from app.services.arredondamento import arredondar_nota
 from app.schemas.ajuste_nota import AjusteNotaCreate, AjusteNotaRead
 from app.schemas.boletim import (
     BoletimAluno,
@@ -287,7 +288,10 @@ def _calcular_boletim(
 
         ajuste = ajustes_por_aluno.get(aluno.id)
         nota_ajustada = ajuste.nota_ajustada if ajuste else None
-        nota_efetiva = nota_ajustada if nota_ajustada is not None else nota_calculada
+        # Ajuste manual vale como foi digitado; a nota calculada sobe de 0,5 em 0,5. O
+        # arredondamento parte da nota com 2 casas, a mesma que aparece na tela.
+        nota_calculada = round(nota_calculada, 2)
+        nota_efetiva = nota_ajustada if nota_ajustada is not None else arredondar_nota(nota_calculada)
 
         total_faltas, faltas_justificadas = faltas_por_aluno.get(aluno.id, (0, 0))
         resultado.append(
@@ -296,7 +300,7 @@ def _calcular_boletim(
                 aluno_nome=aluno.nome,
                 grupos=grupos,
                 peso_total=round(peso_total, 2),
-                nota_calculada=round(nota_calculada, 2),
+                nota_calculada=nota_calculada,
                 nota_final=round(nota_efetiva, 2),
                 nota_ajustada=round(nota_ajustada, 2) if nota_ajustada is not None else None,
                 ajuste_motivo=ajuste.motivo if ajuste else None,
@@ -402,13 +406,17 @@ def calcular_boletim_anual(
             notas_finais.append(boletim_aluno.nota_final)
             faltas_disciplina += boletim_aluno.total_faltas
 
-        media_final = sum(notas_finais) / 3
+        # Média das notas finais (já arredondadas) dos 3 trimestres, também arredondada;
+        # a aprovação usa a média arredondada.
+        media_calculada = round(sum(notas_finais) / 3, 2)
+        media_final = arredondar_nota(media_calculada)
         resultado_disciplinas.append(
             BoletimDisciplinaAnual(
                 disciplina_id=disciplina.id,
                 disciplina_nome=disciplina.nome,
                 trimestres=trimestres,
-                media_final=round(media_final, 2),
+                media_calculada=media_calculada,
+                media_final=media_final,
                 aprovado=media_final >= 6,
                 total_faltas=faltas_disciplina,
             )

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Lock } from "lucide-react";
 import { calcularStatus } from "@/lib/conduta";
 import { Aluno, BoletimAluno, Punicao } from "@/lib/types";
+import { NotaArredondada } from "@/components/NotaArredondada";
 
 export function BoletimTurmaCard({
   boletim,
@@ -51,7 +52,12 @@ export function BoletimTurmaCard({
                   </Badge>
                 )}
                 <span className="text-sm font-bold text-foreground w-24 text-right">
-                  {b.nota_final} / {b.peso_total}
+                  {b.nota_ajustada !== null ? (
+                    b.nota_final
+                  ) : (
+                    <NotaArredondada final={b.nota_final} calculada={b.nota_calculada} />
+                  )}{" "}
+                  / {b.peso_total}
                 </span>
               </div>
             );

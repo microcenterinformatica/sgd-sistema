@@ -48,6 +48,8 @@ class BoletimDisciplinaAnual(SQLModel):
     disciplina_id: int
     disciplina_nome: str
     trimestres: list[BoletimTrimestre]
+    # Média dos 3 trimestres antes do arredondamento de 0,5 em 0,5.
+    media_calculada: float
     media_final: float
     aprovado: bool
     total_faltas: int

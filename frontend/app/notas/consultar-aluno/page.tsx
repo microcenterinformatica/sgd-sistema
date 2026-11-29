@@ -35,6 +35,8 @@ import {
 } from "@/lib/turmaPreferida";
 import { useAtribuicoes } from "@/lib/useAtribuicoes";
 import { PageHeader } from "@/components/PageHeader";
+import { NotaArredondada } from "@/components/NotaArredondada";
+import { RelatorioTurmaCard } from "@/components/RelatorioTurmaCard";
 import { BoletimTurmaCard } from "@/components/BoletimTurmaCard";
 import { AtividadesResumoCard } from "@/components/AtividadesResumoCard";
 import { ExtratoVeracoins } from "@/components/ExtratoVeracoins";
@@ -1192,6 +1194,10 @@ function ConsultarAlunoContent() {
         </DialogContent>
       </Dialog>
 
+      {aba === "periodo" && turma && (
+        <RelatorioTurmaCard turma={turma} escolaNome={escolaNome} anoLetivo={anoLetivoAtual} />
+      )}
+
       {aba === "periodo" && boletimAnual && (
         <Card>
           <CardHeader className="flex-row items-center justify-between border-b pb-3 flex-wrap gap-2">
@@ -1260,7 +1266,7 @@ function ConsultarAlunoContent() {
                               {t.nota_ajustada}
                             </>
                           ) : (
-                            t.nota_calculada
+                            <NotaArredondada final={t.nota_final} calculada={t.nota_calculada} />
                           )}{" "}
                           / {t.peso_total}
                         </span>
@@ -1279,7 +1285,9 @@ function ConsultarAlunoContent() {
                     ))}
                   </div>
                   <div className="px-3 py-2 border-t flex items-center justify-between">
-                    <span className="text-sm font-semibold text-foreground">Média final: {disc.media_final}</span>
+                    <span className="text-sm font-semibold text-foreground">
+                      Média final: <NotaArredondada final={disc.media_final} calculada={disc.media_calculada} />
+                    </span>
                     <span className="text-sm text-muted-foreground">{disc.total_faltas} falta(s) no ano</span>
                   </div>
                 </div>
@@ -1300,7 +1308,12 @@ function ConsultarAlunoContent() {
             <div className="flex items-center gap-3">
               <span className="text-xs text-muted-foreground">{boletim.total_faltas} falta(s)</span>
               <span className="text-sm font-bold text-foreground">
-                {boletim.nota_final} / {boletim.peso_total}
+                {boletim.nota_ajustada !== null ? (
+                  boletim.nota_final
+                ) : (
+                  <NotaArredondada final={boletim.nota_final} calculada={boletim.nota_calculada} />
+                )}{" "}
+                / {boletim.peso_total}
               </span>
             </div>
           </CardHeader>

@@ -131,6 +131,7 @@ def test_desempenho_traz_nota_de_conduta_do_boletim(client, cenario):
     )
     assert r.status_code == 200, r.text
     [aluno] = r.json()
+    assert aluno["aluno_nome"] == "Davi Teste"
     [disciplina] = aluno["disciplinas"]
     assert disciplina["disciplina_nome"] == "Português"
     [grupo] = disciplina["grupos"]
@@ -138,7 +139,8 @@ def test_desempenho_traz_nota_de_conduta_do_boletim(client, cenario):
     assert grupo["automatica"] is True
     assert grupo["media"] == 8.5
     assert grupo["pontos"] == 0.85
-    assert disciplina["nota_final"] == 0.85
+    assert disciplina["nota_calculada"] == 0.85
+    assert disciplina["nota_final"] == 1.0  # arredondada de 0,5 em 0,5, para cima
 
 
 def test_faltas_do_trimestre_contam_uma_vez_cada(client, cenario, session):

@@ -364,6 +364,7 @@ export interface BoletimDisciplinaAnual {
   disciplina_id: number;
   disciplina_nome: string;
   trimestres: BoletimTrimestre[];
+  media_calculada: number;
   media_final: number;
   aprovado: boolean;
   total_faltas: number;
@@ -439,6 +440,8 @@ export interface FaltasPorOrigem {
 
 export interface DesempenhoAluno {
   aluno_id: number;
+  aluno_nome: string;
+  numero_chamada: number | null;
   disciplinas: DesempenhoDisciplina[];
   faltas_total: number;
   faltas_justificadas: number;

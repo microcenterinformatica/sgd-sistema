@@ -62,6 +62,8 @@ class FaltasPorOrigem(SQLModel):
 
 class DesempenhoAluno(SQLModel):
     aluno_id: int
+    aluno_nome: str = ""
+    numero_chamada: Optional[int] = None
     disciplinas: list[DesempenhoDisciplina]
     # Cada falta registrada conta uma vez (a chamada diária do Fundamental 1 não se
     # repete por disciplina, ao contrário do total_faltas de cada disciplina no boletim).

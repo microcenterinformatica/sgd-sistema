@@ -216,6 +216,8 @@ def desempenho_do_trimestre(
         resultado.append(
             DesempenhoAluno(
                 aluno_id=a.id,
+                aluno_nome=a.nome,
+                numero_chamada=a.numero_chamada,
                 disciplinas=por_aluno.get(a.id, []),
                 faltas_total=sum(o.total for o in por_origem),
                 faltas_justificadas=sum(o.justificadas for o in por_origem),
