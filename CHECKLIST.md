@@ -6,6 +6,17 @@ Legenda: `[x]` feito · `[ ]` a fazer · `[~]` em andamento · 🚀 em produçã
 
 ## 🔧 Mudança atual
 
+### Relatório pedagógico: disciplinas em ordem fixa — 29/11
+**Objetivo:** Português, Matemática, C. Humanas, C. Natureza (demais depois, em ordem alfabética), igual ao relatório da turma
+- [x] Combinar com o usuário
+- [x] Frontend (ordem compartilhada pelos dois relatórios, `lib/ordem-disciplinas.ts`)
+- [x] Testar local
+- [ ] Commit + push / deploy + conferir
+
+### Histórico: "mostrar observações" marcado por padrão — 29/11
+- [x] Frontend (padrão marcado)
+- [ ] Commit + push / deploy + conferir
+
 ### Histórico disciplinar opcional no relatório pedagógico — 29/11
 **Objetivo:** quadradinho "Incluir histórico disciplinar" → folha extra do trimestre agrupada: ocorrências, faltas, não entregues por disciplina
 - [x] Combinar com o usuário (só o trimestre; agrupado por tipo; professor e observação opcionais, a professora escolhe)

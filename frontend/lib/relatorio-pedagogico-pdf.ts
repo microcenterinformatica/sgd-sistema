@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { ordenarDisciplinas } from "./ordem-disciplinas";
 import { DesempenhoDisciplina, FaltasPorOrigem, HistoricoAluno } from "./types";
 
 export interface DadosRelatorioPedagogico {
@@ -30,7 +31,7 @@ export interface OpcoesHistorico {
   mostrarObservacao: boolean;
 }
 
-const OPCOES_PADRAO: OpcoesHistorico = { mostrarProfessor: true, mostrarObservacao: false };
+const OPCOES_PADRAO: OpcoesHistorico = { mostrarProfessor: true, mostrarObservacao: true };
 
 
 const MARGEM = 18;
@@ -147,7 +148,10 @@ function detalheGrupo(g: DesempenhoDisciplina["grupos"][number]): string {
 
 function quadroDesempenho(doc: jsPDF, todas: DesempenhoDisciplina[], trimestre: number, y: number, e: Escala): number {
   // Disciplina sem nada lançado no sistema (ex: especialista que não usa o SGE) sairia como "Nota 0".
-  const desempenho = todas.filter((d) => d.grupos.length > 0 || d.nota_ajustada !== null);
+  const desempenho = ordenarDisciplinas(
+    todas.filter((d) => d.grupos.length > 0 || d.nota_ajustada !== null),
+    (d) => d.disciplina_nome
+  );
   y = tituloSecao(doc, `DESEMPENHO NO ${trimestre}º TRIMESTRE`, y);
   if (desempenho.length === 0) {
     doc.setFont("helvetica", "italic").setFontSize(e.corpo).setTextColor(...SUAVE);

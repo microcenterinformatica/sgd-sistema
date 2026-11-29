@@ -60,7 +60,7 @@ function ObservacoesContent() {
   // Folha extra do PDF com o histórico disciplinar do trimestre; a professora escolhe o que aparece.
   const [incluirHistorico, setIncluirHistorico] = useState(false);
   const [mostrarProfessor, setMostrarProfessor] = useState(true);
-  const [mostrarObservacao, setMostrarObservacao] = useState(false);
+  const [mostrarObservacao, setMostrarObservacao] = useState(true);
 
   useEffect(() => {
     api.get<Escola>("/escola").then((e) => setEscolaNome(e.nome)).catch(() => {});

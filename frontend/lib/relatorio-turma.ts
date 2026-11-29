@@ -1,14 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { DISCIPLINAS_PRINCIPAIS, normalizarNomeDisciplina } from "./ordem-disciplinas";
 import { DesempenhoAluno } from "./types";
-
-/** Disciplinas do relatório da turma, nesta ordem. A coluna de faltas vem logo depois de Português. */
-const COLUNAS_DISCIPLINAS = [
-  { chave: "portugues", titulo: "Português" },
-  { chave: "matematica", titulo: "Matemática" },
-  { chave: "ciencias humanas", titulo: "Ciências Humanas" },
-  { chave: "ciencias da natureza", titulo: "Ciências da Natureza" },
-];
 
 export const CABECALHO_RELATORIO_TURMA = [
   "Nº",
@@ -20,16 +13,6 @@ export const CABECALHO_RELATORIO_TURMA = [
   "Ciências da Natureza",
 ];
 
-/** "Ciências da Natureza", "Ciencias da natureza " → "ciencias da natureza". */
-function normalizar(nome: string): string {
-  return nome
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function formatarNota(n: number): string {
   return n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 }
@@ -37,8 +20,8 @@ function formatarNota(n: number): string {
 /** Uma linha por aluno, com as células já como texto. Disciplina sem nota lançada sai "—". */
 export function linhasRelatorioTurma(desempenho: DesempenhoAluno[]): string[][] {
   return desempenho.map((a) => {
-    const porNome = new Map(a.disciplinas.map((d) => [normalizar(d.disciplina_nome), d]));
-    const notas = COLUNAS_DISCIPLINAS.map(({ chave }) => {
+    const porNome = new Map(a.disciplinas.map((d) => [normalizarNomeDisciplina(d.disciplina_nome), d]));
+    const notas = DISCIPLINAS_PRINCIPAIS.map(({ chave }) => {
       const d = porNome.get(chave);
       return d && (d.grupos.length > 0 || d.nota_ajustada !== null) ? formatarNota(d.nota_final) : "—";
     });
@@ -54,9 +37,9 @@ export function linhasRelatorioTurma(desempenho: DesempenhoAluno[]): string[][] 
 
 /** Disciplinas da tabela que não existem com esse nome na escola (avisa na tela em vez de sumir calado). */
 export function disciplinasNaoEncontradas(desempenho: DesempenhoAluno[]): string[] {
-  const nomes = new Set(desempenho.flatMap((a) => a.disciplinas.map((d) => normalizar(d.disciplina_nome))));
+  const nomes = new Set(desempenho.flatMap((a) => a.disciplinas.map((d) => normalizarNomeDisciplina(d.disciplina_nome))));
   if (desempenho.length === 0) return [];
-  return COLUNAS_DISCIPLINAS.filter(({ chave }) => !nomes.has(chave)).map(({ titulo }) => titulo);
+  return DISCIPLINAS_PRINCIPAIS.filter(({ chave }) => !nomes.has(chave)).map(({ titulo }) => titulo);
 }
 
 export interface DadosRelatorioTurma {
