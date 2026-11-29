@@ -35,6 +35,7 @@ TABELAS_PROPRIAS = {
     "configuracao_periodo",
     "categoria_atividade",
     "conteudo_aula",
+    "relatorio_pedagogico",
 }
 
 

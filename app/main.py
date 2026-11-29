@@ -21,6 +21,7 @@ from app.api.routes import (
     recuperacao,
     regras,
     registros,
+    relatorios_pedagogicos,
     turmas,
     usuarios,
 )
@@ -53,6 +54,7 @@ app.include_router(categorias.router)
 app.include_router(atividades.router)
 app.include_router(faltas.router)
 app.include_router(boletim.router)
+app.include_router(relatorios_pedagogicos.router)
 app.include_router(ranking.router)
 app.include_router(anos_letivos.router)
 app.include_router(painel.router)

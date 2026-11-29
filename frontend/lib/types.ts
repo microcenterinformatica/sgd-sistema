@@ -391,3 +391,56 @@ export interface LancamentoAlunoRead {
   no_prazo: boolean | null;
   observacao: string | null;
 }
+
+export interface RelatorioPedagogicoRead {
+  id: number;
+  aluno_id: number;
+  ano: number;
+  trimestre: number;
+  turma: string;
+  texto: string;
+  autor_nome: string | null;
+  atualizado_em: string;
+}
+
+export interface RelatorioPedagogicoAluno {
+  aluno_id: number;
+  aluno_nome: string;
+  numero_chamada: number | null;
+  relatorio: RelatorioPedagogicoRead | null;
+}
+
+export interface RelatorioPedagogicoTurma {
+  turma: string;
+  ano: number;
+  trimestre: number;
+  data_inicio: string;
+  data_fim: string;
+  pode_editar: boolean;
+  alunos: RelatorioPedagogicoAluno[];
+}
+
+export interface DesempenhoDisciplina {
+  disciplina_id: number;
+  disciplina_nome: string;
+  grupos: BoletimGrupoPeso[];
+  nota_calculada: number;
+  nota_final: number;
+  nota_ajustada: number | null;
+  total_faltas: number;
+  faltas_justificadas: number;
+}
+
+export interface FaltasPorOrigem {
+  origem: string;
+  total: number;
+  justificadas: number;
+}
+
+export interface DesempenhoAluno {
+  aluno_id: number;
+  disciplinas: DesempenhoDisciplina[];
+  faltas_total: number;
+  faltas_justificadas: number;
+  faltas_por_origem: FaltasPorOrigem[];
+}

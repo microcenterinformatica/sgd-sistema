@@ -6,6 +6,17 @@ Legenda: `[x]` feito · `[ ]` a fazer · `[~]` em andamento · 🚀 em produçã
 
 ## 🔧 Mudança atual
 
+### Observações Pedagógicas (relatório por trimestre) — 28/11
+**Objetivo:** professora escreve relatório por aluno/trimestre; PDF com notas do boletim
+- [x] Combinar regra/tela com o usuário (abaixo de Consultas; professora escreve, coord./admin leem; sem combinados; faltas do trimestre entre desempenho e texto)
+- [x] Backend (modelo / migração / endpoint) + 6 testes
+- [x] Frontend (tela + PDF)
+- [x] Testar local (migração aplicada no banco local)
+- [ ] Commit
+- [ ] Backup do banco de produção
+- [ ] Migração em produção (cadeia de notas) + conferir
+- [ ] Push / deploy + conferir em produção
+
 ### Repositório GitHub privado — 25/11
 **Objetivo:** fechar o código sem quebrar o deploy
 - [x] Histórico conferido: sem senhas de produção, telefones ou nomes completos (só 1 primeiro nome no CHECKLIST)

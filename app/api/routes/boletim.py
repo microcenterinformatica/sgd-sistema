@@ -309,6 +309,29 @@ def _calcular_boletim(
     return resultado
 
 
+def disciplinas_da_turma(session: SessionDep, escola_id: int, turma: str) -> list[Disciplina]:
+    """Disciplinas com professor atribuído na turma ou com atividade lançada nela, por nome."""
+    disciplina_ids_atribuicao = session.exec(
+        select(Atribuicao.disciplina_id)
+        .where(Atribuicao.escola_id == escola_id, Atribuicao.turma == turma)
+        .distinct()
+    ).all()
+    disciplina_ids_com_atividade = session.exec(
+        select(Atividade.disciplina_id)
+        .where(
+            Atividade.escola_id == escola_id,
+            Atividade.turma == turma,
+            Atividade.ativo == True,  # noqa: E712
+        )
+        .distinct()
+    ).all()
+    disciplina_ids = set(disciplina_ids_atribuicao) | set(disciplina_ids_com_atividade)
+    disciplinas = session.exec(
+        select(Disciplina).where(Disciplina.id.in_(disciplina_ids))
+    ).all() if disciplina_ids else []
+    return sorted(disciplinas, key=lambda d: d.nome)
+
+
 @router.get("/boletim", response_model=list[BoletimAluno])
 def calcular_boletim(
     turma: str,
@@ -350,27 +373,8 @@ def calcular_boletim_anual(
     if aluno is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Aluno não encontrado nesta turma")
 
-    disciplina_ids_atribuicao = session.exec(
-        select(Atribuicao.disciplina_id)
-        .where(Atribuicao.escola_id == usuario_atual.escola_id, Atribuicao.turma == turma)
-        .distinct()
-    ).all()
-    disciplina_ids_com_atividade = session.exec(
-        select(Atividade.disciplina_id)
-        .where(
-            Atividade.escola_id == usuario_atual.escola_id,
-            Atividade.turma == turma,
-            Atividade.ativo == True,  # noqa: E712
-        )
-        .distinct()
-    ).all()
-    disciplina_ids = set(disciplina_ids_atribuicao) | set(disciplina_ids_com_atividade)
-    disciplinas = session.exec(
-        select(Disciplina).where(Disciplina.id.in_(disciplina_ids))
-    ).all() if disciplina_ids else []
-
     resultado_disciplinas: list[BoletimDisciplinaAnual] = []
-    for disciplina in sorted(disciplinas, key=lambda d: d.nome):
+    for disciplina in disciplinas_da_turma(session, usuario_atual.escola_id, turma):
         trimestres: list[BoletimTrimestre] = []
         notas_finais: list[float] = []
         faltas_disciplina = 0
