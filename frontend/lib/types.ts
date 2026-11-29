@@ -447,3 +447,31 @@ export interface DesempenhoAluno {
   faltas_justificadas: number;
   faltas_por_origem: FaltasPorOrigem[];
 }
+
+export interface OcorrenciaHistorico {
+  data_hora: string;
+  tipo: "infracao" | "merito";
+  descricao: string;
+  peso: number;
+  professor_nome: string | null;
+  observacao: string | null;
+}
+
+export interface FaltaHistorico {
+  data: string;
+  justificada: boolean;
+  origem: string;
+}
+
+export interface NaoEntregueHistorico {
+  disciplina_nome: string;
+  titulo: string;
+  data: string;
+}
+
+export interface HistoricoAluno {
+  aluno_id: number;
+  ocorrencias: OcorrenciaHistorico[];
+  faltas: FaltaHistorico[];
+  nao_entregues: NaoEntregueHistorico[];
+}

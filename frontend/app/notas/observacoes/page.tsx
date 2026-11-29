@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import {
   ConfiguracaoPeriodo,
   DesempenhoAluno,
+  HistoricoAluno,
   Escola,
   RelatorioPedagogicoAluno,
   RelatorioPedagogicoRead,
@@ -56,6 +57,10 @@ function ObservacoesContent() {
   const [texto, setTexto] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [gerandoPdf, setGerandoPdf] = useState(false);
+  // Folha extra do PDF com o histórico disciplinar do trimestre; a professora escolhe o que aparece.
+  const [incluirHistorico, setIncluirHistorico] = useState(false);
+  const [mostrarProfessor, setMostrarProfessor] = useState(true);
+  const [mostrarObservacao, setMostrarObservacao] = useState(false);
 
   useEffect(() => {
     api.get<Escola>("/escola").then((e) => setEscolaNome(e.nome)).catch(() => {});
@@ -152,10 +157,15 @@ function ObservacoesContent() {
     setGerandoPdf(true);
     try {
       const filtroAluno = comTexto.length === 1 ? `&aluno_id=${comTexto[0].aluno_id}` : "";
-      const desempenho = await api.get<DesempenhoAluno[]>(
-        `/relatorios-pedagogicos/desempenho?turma=${encodeURIComponent(turma)}&trimestre=${trimestre}${filtroAluno}`
-      );
+      const consulta = `turma=${encodeURIComponent(turma)}&trimestre=${trimestre}${filtroAluno}`;
+      const [desempenho, historicos] = await Promise.all([
+        api.get<DesempenhoAluno[]>(`/relatorios-pedagogicos/desempenho?${consulta}`),
+        incluirHistorico
+          ? api.get<HistoricoAluno[]>(`/relatorios-pedagogicos/historico?${consulta}`)
+          : Promise.resolve([] as HistoricoAluno[]),
+      ]);
       const porAluno = new Map(desempenho.map((d) => [d.aluno_id, d]));
+      const historicoPorAluno = new Map(historicos.map((h) => [h.aluno_id, h]));
       await gerarPdfRelatorioPedagogico(
         comTexto.map((a) => {
           const d = porAluno.get(a.aluno_id);
@@ -168,10 +178,12 @@ function ObservacoesContent() {
               justificadas: d?.faltas_justificadas ?? 0,
               porOrigem: d?.faltas_por_origem ?? [],
             },
+            historico: historicoPorAluno.get(a.aluno_id),
           };
         }),
         { escola: escolaNome, turma, ano: dados.ano, trimestre },
-        nomeArquivo
+        nomeArquivo,
+        { mostrarProfessor, mostrarObservacao }
       );
       const faltando = alunos.length - comTexto.length;
       if (faltando > 0) toast.info(`${faltando} aluno(s) sem relatório ficaram de fora do PDF.`);
@@ -235,6 +247,42 @@ function ObservacoesContent() {
             <FileDown className="size-4" />
             PDF da turma ({escritos})
           </Button>
+        </CardContent>
+        <CardContent className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <label
+            className="flex items-center gap-2 font-medium"
+            title="Acrescenta uma folha com as ocorrências, faltas e atividades não entregues do trimestre"
+          >
+            <input
+              type="checkbox"
+              checked={incluirHistorico}
+              onChange={(e) => setIncluirHistorico(e.target.checked)}
+              className="size-4 accent-primary"
+            />
+            Incluir histórico disciplinar no PDF (folha extra)
+          </label>
+          {incluirHistorico && (
+            <>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={mostrarProfessor}
+                  onChange={(e) => setMostrarProfessor(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                Mostrar nome do(a) professor(a)
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={mostrarObservacao}
+                  onChange={(e) => setMostrarObservacao(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                Mostrar observações das ocorrências
+              </label>
+            </>
+          )}
         </CardContent>
       </Card>
 

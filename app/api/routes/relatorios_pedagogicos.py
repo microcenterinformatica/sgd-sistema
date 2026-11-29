@@ -10,18 +10,31 @@ from fastapi import APIRouter, HTTPException, status
 from sqlmodel import select
 
 from app.api.deps import CurrentUserDep, SessionDep
-from app.api.routes.boletim import _calcular_boletim, _listar_alunos_por_turma, disciplinas_da_turma
+from app.api.routes.boletim import (
+    _buscar_registros_conduta,
+    _calcular_boletim,
+    _listar_alunos_por_turma,
+    disciplinas_da_turma,
+)
 from app.core.permissoes import turmas_permitidas
 from app.models.aluno import Aluno
+from app.models.atividade import Atividade
 from app.models.configuracao_periodo import ConfiguracaoPeriodo
 from app.models.disciplina import Disciplina
+from app.models.lancamento import Lancamento
+from app.models.professor import Professor
+from app.models.registro_disciplinar import RegistroDisciplinar
 from app.models.registro_falta import RegistroFalta
 from app.models.relatorio_pedagogico import RelatorioPedagogico
 from app.models.usuario import PapelUsuario, Usuario
 from app.schemas.relatorio_pedagogico import (
     DesempenhoAluno,
     DesempenhoDisciplina,
+    FaltaHistorico,
     FaltasPorOrigem,
+    HistoricoAluno,
+    NaoEntregueHistorico,
+    OcorrenciaHistorico,
     RelatorioPedagogicoAluno,
     RelatorioPedagogicoRead,
     RelatorioPedagogicoSalvar,
@@ -258,3 +271,95 @@ def _faltas_do_periodo(
         total, justificadas = resultado.setdefault(r.aluno_id, {}).get(origem, (0, 0))
         resultado[r.aluno_id][origem] = (total + 1, justificadas + (1 if r.justificada else 0))
     return resultado
+
+
+@router.get("/relatorios-pedagogicos/historico", response_model=list[HistoricoAluno])
+def historico_do_trimestre(
+    turma: str,
+    trimestre: int,
+    session: SessionDep,
+    usuario_atual: CurrentUserDep,
+    aluno_id: int | None = None,
+):
+    """Ocorrências, faltas e atividades não entregues de cada aluno no trimestre.
+
+    As ocorrências são as mesmas que entram na nota de Comportamento (lançadas por
+    pessoas; recuperação automática e bônus do sistema ficam de fora). Nome do professor
+    e observação vêm sempre; quem gera o PDF escolhe se aparecem.
+    """
+    _verificar_leitura(session, usuario_atual, turma)
+    inicio, fim = _periodo_do_trimestre(session, usuario_atual.escola_id, trimestre)
+    escola_id = usuario_atual.escola_id
+
+    alunos = _listar_alunos_por_turma(session, escola_id, turma)
+    if aluno_id is not None:
+        alunos = [a for a in alunos if a.id == aluno_id]
+    aluno_ids = [a.id for a in alunos]
+    if not aluno_ids:
+        return []
+
+    registros = _buscar_registros_conduta(session, aluno_ids, inicio, fim)
+    professores = {
+        p.id: p.nome for p in session.exec(select(Professor).where(Professor.escola_id == escola_id)).all()
+    }
+    usuarios = {u.id: u.nome for u in session.exec(select(Usuario).where(Usuario.escola_id == escola_id)).all()}
+
+    def professor_nome(r: RegistroDisciplinar) -> str | None:
+        if r.professor_id is not None and r.professor_id in professores:
+            return professores[r.professor_id]
+        return usuarios.get(r.registrado_por_usuario_id)
+
+    faltas = session.exec(
+        select(RegistroFalta)
+        .where(
+            RegistroFalta.escola_id == escola_id,
+            RegistroFalta.aluno_id.in_(aluno_ids),
+            RegistroFalta.data >= inicio,
+            RegistroFalta.data <= fim,
+        )
+        .order_by(RegistroFalta.data)
+    ).all()
+    disciplinas = {d.id: d.nome for d in session.exec(select(Disciplina).where(Disciplina.escola_id == escola_id)).all()}
+
+    nao_entregues = session.exec(
+        select(Lancamento, Atividade)
+        .join(Atividade, Lancamento.atividade_id == Atividade.id)
+        .where(
+            Lancamento.aluno_id.in_(aluno_ids),
+            Atividade.escola_id == escola_id,
+            Atividade.ativo == True,  # noqa: E712
+            Lancamento.fez == False,  # noqa: E712
+        )
+    ).all()
+
+    por_aluno = {
+        a.id: HistoricoAluno(aluno_id=a.id, ocorrencias=[], faltas=[], nao_entregues=[]) for a in alunos
+    }
+    for aid, lista in registros.items():
+        por_aluno[aid].ocorrencias = [
+            OcorrenciaHistorico(
+                data_hora=r.data_hora,
+                tipo=r.tipo.value,
+                descricao=r.descricao,
+                peso=r.peso,
+                professor_nome=professor_nome(r),
+                observacao=r.observacao,
+            )
+            for r in lista
+        ]
+    for f in faltas:
+        origem = ORIGEM_CHAMADA_DIARIA if f.disciplina_id is None else disciplinas.get(f.disciplina_id, "Disciplina")
+        por_aluno[f.aluno_id].faltas.append(FaltaHistorico(data=f.data, justificada=f.justificada, origem=origem))
+    for lancamento, atividade in nao_entregues:
+        data_evento = atividade.data_entrega or atividade.data
+        if inicio <= data_evento <= fim:
+            por_aluno[lancamento.aluno_id].nao_entregues.append(
+                NaoEntregueHistorico(
+                    disciplina_nome=disciplinas.get(atividade.disciplina_id, "Disciplina"),
+                    titulo=atividade.titulo,
+                    data=data_evento,
+                )
+            )
+    for h in por_aluno.values():
+        h.nao_entregues.sort(key=lambda n: (n.disciplina_nome, n.data))
+    return [por_aluno[a.id] for a in alunos]

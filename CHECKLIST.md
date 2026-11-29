@@ -6,6 +6,14 @@ Legenda: `[x]` feito · `[ ]` a fazer · `[~]` em andamento · 🚀 em produçã
 
 ## 🔧 Mudança atual
 
+### Histórico disciplinar opcional no relatório pedagógico — 29/11
+**Objetivo:** quadradinho "Incluir histórico disciplinar" → folha extra do trimestre agrupada: ocorrências, faltas, não entregues por disciplina
+- [x] Combinar com o usuário (só o trimestre; agrupado por tipo; professor e observação opcionais, a professora escolhe)
+- [x] Backend (endpoint do histórico do trimestre) + testes
+- [x] Frontend (opções + folha extra no PDF)
+- [x] Testar local (PDF com dados locais; pior caso = 2 folhas extras)
+- [ ] Commit + push / deploy + conferir
+
 ### Relatório pedagógico: só a nota final — 29/11
 **Objetivo:** no PDF, "Nota 6" sem "(calculada 5,83)" nem "(ajustada…)"
 - [x] Combinar com o usuário

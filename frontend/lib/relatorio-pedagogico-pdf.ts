@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { DesempenhoDisciplina, FaltasPorOrigem } from "./types";
+import { DesempenhoDisciplina, FaltasPorOrigem, HistoricoAluno } from "./types";
 
 export interface DadosRelatorioPedagogico {
   escola: string;
@@ -20,7 +20,17 @@ export interface AlunoRelatorioPedagogico {
   texto: string;
   desempenho: DesempenhoDisciplina[];
   faltas: FaltasDoTrimestre;
+  /** Preenchido só quando a professora marca "Incluir histórico disciplinar". */
+  historico?: HistoricoAluno;
 }
+
+/** Escolhas da professora para a folha extra do histórico. */
+export interface OpcoesHistorico {
+  mostrarProfessor: boolean;
+  mostrarObservacao: boolean;
+}
+
+const OPCOES_PADRAO: OpcoesHistorico = { mostrarProfessor: true, mostrarObservacao: false };
 
 
 const MARGEM = 18;
@@ -106,13 +116,19 @@ function tituloSecao(doc: jsPDF, texto: string, y: number): number {
 }
 
 /** Logo à esquerda e identificação ao lado, para sobrar espaço para o texto. */
-function cabecalho(doc: jsPDF, logo: string, dados: DadosRelatorioPedagogico, aluno: string): number {
+function cabecalho(
+  doc: jsPDF,
+  logo: string,
+  dados: DadosRelatorioPedagogico,
+  aluno: string,
+  titulo = "RELATÓRIO INDIVIDUAL DO ALUNO"
+): number {
   doc.addImage(logo, "PNG", MARGEM, 9, 23.9, 17, "prefeitura", "FAST");
   const x = MARGEM + 28;
   doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...SUAVE);
   doc.text(limpar(dados.escola), x, 13.5);
   doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(...TITULO);
-  doc.text(`RELATÓRIO INDIVIDUAL DO ALUNO – ${dados.trimestre}º TRIMESTRE / ${dados.ano}`, x, 19.5);
+  doc.text(`${titulo} – ${dados.trimestre}º TRIMESTRE / ${dados.ano}`, x, 19.5);
   const nome = limpar(aluno).toUpperCase();
   doc.setFontSize(10);
   doc.text(nome, x, 25);
@@ -291,6 +307,143 @@ function desenharAluno(
   assinaturas(doc, y);
 }
 
+function dataCurta(iso: string): string {
+  const [ano, mes, dia] = iso.slice(0, 10).split("-");
+  return `${dia}/${mes}/${ano.slice(2)}`;
+}
+
+/** data_hora vem em UTC sem fuso; converte para o horário de Brasília antes de mostrar. */
+function dataHoraLocal(iso: string): string {
+  return new Date(iso.endsWith("Z") ? iso : `${iso}Z`).toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+}
+
+function vazio(doc: jsPDF, texto: string, y: number): number {
+  doc.setFont("helvetica", "italic").setFontSize(9.5).setTextColor(...SUAVE);
+  doc.text(texto, MARGEM, y + 1);
+  return y + 9;
+}
+
+const ESTILO_TABELA_HISTORICO = {
+  theme: "grid" as const,
+  styles: {
+    font: "helvetica" as const,
+    fontSize: 8.5,
+    cellPadding: { top: 0.9, bottom: 0.9, left: 1.5, right: 1.5 },
+    textColor: TEXTO,
+    lineColor: [226, 232, 240] as Cor,
+  },
+  headStyles: { fillColor: [51, 65, 85] as Cor, textColor: 255, fontStyle: "bold" as const },
+};
+
+/** Folha extra: ocorrências, faltas e atividades não entregues do trimestre, agrupadas por tipo. */
+function desenharHistorico(
+  doc: jsPDF,
+  aluno: AlunoRelatorioPedagogico,
+  historico: HistoricoAluno,
+  dados: DadosRelatorioPedagogico,
+  logo: string,
+  opcoes: OpcoesHistorico
+) {
+  doc.addPage();
+  let y = cabecalho(doc, logo, dados, aluno.nome, "HISTÓRICO DISCIPLINAR");
+  const margem = { left: MARGEM, right: MARGEM, top: TOPO_CONTINUACAO, bottom: 297 - LIMITE_Y };
+
+  // Ocorrências (indisciplinas e méritos)
+  const ocorrencias = historico.ocorrencias;
+  const indisciplinas = ocorrencias.filter((o) => o.tipo === "infracao").length;
+  const meritos = ocorrencias.length - indisciplinas;
+  y = tituloSecao(
+    doc,
+    `OCORRÊNCIAS DISCIPLINARES (${ocorrencias.length})  ·  ${plural(indisciplinas, "indisciplina", "indisciplinas")}  ·  ${plural(meritos, "mérito", "méritos")}`,
+    y
+  );
+  if (ocorrencias.length === 0) {
+    y = vazio(doc, "Nenhuma ocorrência registrada no trimestre.", y);
+  } else {
+    const cabecalhoTabela = ["Data", "Tipo", "Descrição", "Pontos"];
+    if (opcoes.mostrarProfessor) cabecalhoTabela.push("Professor(a)");
+    if (opcoes.mostrarObservacao) cabecalhoTabela.push("Observação");
+    autoTable(doc, {
+      ...ESTILO_TABELA_HISTORICO,
+      startY: y - 1,
+      margin: margem,
+      head: [cabecalhoTabela],
+      body: ocorrencias.map((o) => {
+        const linha = [
+          dataHoraLocal(o.data_hora),
+          o.tipo === "infracao" ? "Indisciplina" : "Mérito",
+          limpar(o.descricao),
+          o.peso > 0 ? `+${o.peso}` : String(o.peso),
+        ];
+        if (opcoes.mostrarProfessor) linha.push(limpar(o.professor_nome ?? ""));
+        if (opcoes.mostrarObservacao) linha.push(limpar(o.observacao ?? ""));
+        return linha;
+      }),
+      columnStyles: { 0: { cellWidth: 16 }, 1: { cellWidth: 21 }, 3: { cellWidth: 14, halign: "center" } },
+      didParseCell: (c) => {
+        if (c.section === "body" && c.column.index === 1) {
+          c.cell.styles.textColor = c.cell.raw === "Mérito" ? [4, 120, 87] : [185, 28, 28];
+        }
+      },
+    });
+    y = finalY(doc) + 7;
+  }
+
+  // Faltas, agrupadas pela origem (chamada diária ou aula de especialista)
+  const faltas = historico.faltas;
+  const justificadas = faltas.filter((f) => f.justificada).length;
+  y = tituloSecao(doc, `FALTAS (${faltas.length})${quantasJustificadas(justificadas)}`, y);
+  if (faltas.length === 0) {
+    y = vazio(doc, "Nenhuma falta registrada no trimestre.", y);
+  } else {
+    const porOrigem = new Map<string, string[]>();
+    for (const f of faltas) {
+      const lista = porOrigem.get(f.origem) ?? [];
+      lista.push(`${dataCurta(f.data)}${f.justificada ? " (justificada)" : ""}`);
+      porOrigem.set(f.origem, lista);
+    }
+    autoTable(doc, {
+      ...ESTILO_TABELA_HISTORICO,
+      startY: y - 1,
+      margin: margem,
+      head: [["Origem", "Dias"]],
+      body: [...porOrigem.entries()].map(([origem, dias]) => [`${limpar(origem)} (${dias.length})`, dias.join("  ·  ")]),
+      columnStyles: { 0: { cellWidth: 42, fontStyle: "bold" } },
+    });
+    y = finalY(doc) + 7;
+  }
+
+  // Atividades não entregues, separadas por disciplina
+  const naoEntregues = historico.nao_entregues;
+  y = tituloSecao(doc, `ATIVIDADES NÃO ENTREGUES (${naoEntregues.length})`, y);
+  if (naoEntregues.length === 0) {
+    vazio(doc, "Nenhuma atividade sem entrega no trimestre.", y);
+  } else {
+    const porDisciplina = new Map<string, string[]>();
+    for (const n of naoEntregues) {
+      const lista = porDisciplina.get(n.disciplina_nome) ?? [];
+      lista.push(`${limpar(n.titulo)} (${dataCurta(n.data)})`);
+      porDisciplina.set(n.disciplina_nome, lista);
+    }
+    autoTable(doc, {
+      ...ESTILO_TABELA_HISTORICO,
+      startY: y - 1,
+      margin: margem,
+      head: [["Disciplina", "Atividades"]],
+      body: [...porDisciplina.entries()].map(([disciplina, itens]) => [
+        `${limpar(disciplina)} (${itens.length})`,
+        itens.join("  ·  "),
+      ]),
+      columnStyles: { 0: { cellWidth: 42, fontStyle: "bold" } },
+    });
+  }
+}
+
 /** Maior escala em que o relatório do aluno cabe numa folha; se nenhuma couber, a menor. */
 function escolherEscala(aluno: AlunoRelatorioPedagogico, dados: DadosRelatorioPedagogico, logo: string): Escala {
   for (const e of ESCALAS) {
@@ -305,16 +458,18 @@ function escolherEscala(aluno: AlunoRelatorioPedagogico, dados: DadosRelatorioPe
 export async function gerarPdfRelatorioPedagogico(
   alunos: AlunoRelatorioPedagogico[],
   dados: DadosRelatorioPedagogico,
-  nomeArquivo: string
+  nomeArquivo: string,
+  opcoesHistorico: OpcoesHistorico = OPCOES_PADRAO
 ) {
   const logo = await carregarDataUrl("/logo-prefeitura-mococa.png");
-  montarPdfRelatorioPedagogico(alunos, dados, logo).save(`${nomeArquivo.replace(/\s+/g, "_")}.pdf`);
+  montarPdfRelatorioPedagogico(alunos, dados, logo, opcoesHistorico).save(`${nomeArquivo.replace(/\s+/g, "_")}.pdf`);
 }
 
 export function montarPdfRelatorioPedagogico(
   alunos: AlunoRelatorioPedagogico[],
   dados: DadosRelatorioPedagogico,
-  logo: string
+  logo: string,
+  opcoesHistorico: OpcoesHistorico = OPCOES_PADRAO
 ): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
 
@@ -322,6 +477,7 @@ export function montarPdfRelatorioPedagogico(
     if (i > 0) doc.addPage();
     const primeira = doc.getNumberOfPages();
     desenharAluno(doc, aluno, dados, logo, escolherEscala(aluno, dados, logo));
+    if (aluno.historico) desenharHistorico(doc, aluno, aluno.historico, dados, logo, opcoesHistorico);
     rodape(doc, primeira, `${limpar(aluno.nome)} · ${dados.trimestre}º trimestre/${dados.ano}`);
   });
 

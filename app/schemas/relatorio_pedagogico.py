@@ -70,3 +70,33 @@ class DesempenhoAluno(SQLModel):
     faltas_total: int = 0
     faltas_justificadas: int = 0
     faltas_por_origem: list[FaltasPorOrigem] = []
+
+
+class OcorrenciaHistorico(SQLModel):
+    data_hora: datetime
+    tipo: str  # "infracao" | "merito"
+    descricao: str
+    peso: int
+    professor_nome: Optional[str] = None
+    observacao: Optional[str] = None
+
+
+class FaltaHistorico(SQLModel):
+    data: date
+    justificada: bool
+    origem: str
+
+
+class NaoEntregueHistorico(SQLModel):
+    disciplina_nome: str
+    titulo: str
+    data: date
+
+
+class HistoricoAluno(SQLModel):
+    """Histórico disciplinar do aluno no trimestre, para a folha extra do relatório pedagógico."""
+
+    aluno_id: int
+    ocorrencias: list[OcorrenciaHistorico]
+    faltas: list[FaltaHistorico]
+    nao_entregues: list[NaoEntregueHistorico]

@@ -1,6 +1,7 @@
 from datetime import date, datetime, timedelta
 
 import pytest
+from sqlmodel import select
 
 from app.models.atribuicao import Atribuicao
 from app.models.categoria_atividade import CategoriaAtividade, TipoCategoria
@@ -172,3 +173,50 @@ def test_faltas_do_trimestre_contam_uma_vez_cada(client, cenario, session):
         {"origem": "Chamada diária", "total": 2, "justificadas": 1},
         {"origem": "Inglês", "total": 1, "justificadas": 0},
     ]
+
+
+def test_historico_do_trimestre_agrupa_ocorrencias_faltas_e_nao_entregues(client, cenario, session):
+    from app.models.atividade import Atividade, TipoAtividade
+    from app.models.lancamento import Lancamento
+
+    escola_id = cenario.escola_id
+    # Bônus automático do sistema (sem registrado_por) não entra, igual à nota de Comportamento.
+    session.add(
+        RegistroDisciplinar(
+            aluno_id=cenario.aluno_id, tipo=TipoRegistro.merito, descricao="Bônus", peso=-1,
+            data_hora=datetime.utcnow() - timedelta(days=2),
+        )
+    )
+    session.add(
+        RegistroFalta(
+            aluno_id=cenario.aluno_id, escola_id=escola_id, data=HOJE - timedelta(days=3), justificada=True,
+            registrado_por_usuario_id=cenario.usuario_prof_id,
+        )
+    )
+    disciplina = session.exec(select(Disciplina).where(Disciplina.escola_id == escola_id)).first()
+    categoria = CategoriaAtividade(escola_id=escola_id, disciplina_id=disciplina.id, nome="Tarefa", peso=1)
+    session.add(categoria)
+    session.commit()
+    for dias, titulo in [(5, "Tarefa no trimestre"), (70, "Tarefa do 1º trimestre")]:
+        atividade = Atividade(
+            escola_id=escola_id, disciplina_id=disciplina.id, turma="5A", titulo=titulo,
+            tipo=TipoAtividade.atividade, categoria_id=categoria.id, data=HOJE - timedelta(days=dias),
+        )
+        session.add(atividade)
+        session.commit()
+        session.add(Lancamento(atividade_id=atividade.id, aluno_id=cenario.aluno_id, fez=False))
+    session.commit()
+
+    r = client.get(
+        f"/relatorios-pedagogicos/historico?turma=5A&trimestre=2&aluno_id={cenario.aluno_id}", headers=cenario.coord
+    )
+    assert r.status_code == 200, r.text
+    [h] = r.json()
+    assert [(o["tipo"], o["descricao"], o["peso"], o["professor_nome"]) for o in h["ocorrencias"]] == [
+        # Sem professor vinculado, aparece quem registrou (o usuário da professora, "Teste").
+        ("infracao", "Conversa", 3, "Teste")
+    ]
+    assert [(f["justificada"], f["origem"]) for f in h["faltas"]] == [(True, "Chamada diária")]
+    assert [(n["disciplina_nome"], n["titulo"]) for n in h["nao_entregues"]] == [("Português", "Tarefa no trimestre")]
+    # Professora de outra turma não vê.
+    assert client.get("/relatorios-pedagogicos/historico?turma=5B&trimestre=2", headers=cenario.prof).status_code == 403
