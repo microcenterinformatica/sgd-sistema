@@ -115,6 +115,7 @@ Legenda: `[x]` feito · `[ ]` a fazer · `[~]` em andamento · 🚀 em produçã
 **Dezembro** 🚀
 - [x] 08/12 Boletim final no modelo da escola (aluno e turma toda em PDF), notas arredondadas
 - [x] 08/12 Menu "Boletins" próprio (aluno, turma toda, relatório do trimestre); Consultas fica com "Nota por período"
+- [x] 08/12 Notas do 1º e 2º tri do 5A importadas da planilha (168 ajustes); tela mostra "7 (ajustada)" sem a nota riscada
 
 **Base do sistema** 🚀
 - [x] Backend FastAPI + PostgreSQL e frontend Next.js, multi-escola, com login e papéis

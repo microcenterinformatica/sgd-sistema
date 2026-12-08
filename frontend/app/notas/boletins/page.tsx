@@ -277,13 +277,14 @@ function BoletinsContent() {
                         <span className="text-sm font-bold text-foreground" title={t.ajuste_motivo ?? undefined}>
                           {t.nota_ajustada !== null ? (
                             <>
-                              <span className="text-muted-foreground line-through font-normal">{t.nota_calculada}</span>{" "}
-                              {t.nota_ajustada}
+                              {t.nota_ajustada}{" "}
+                              <span className="text-xs font-normal text-muted-foreground">(ajustada)</span>
                             </>
                           ) : (
-                            <NotaArredondada final={t.nota_final} calculada={t.nota_calculada} />
-                          )}{" "}
-                          / {t.peso_total}
+                            <>
+                              <NotaArredondada final={t.nota_final} calculada={t.nota_calculada} /> / {t.peso_total}
+                            </>
+                          )}
                         </span>
                         <AjusteNotaDialog
                           alunoId={boletimNaTela.aluno_id}
