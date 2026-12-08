@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { toast } from "sonner";
-import { BookOpen, CalendarCheck, ClipboardList, Coins, Download, FileText, ListChecks, Lock } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardList, Coins, FileText, ListChecks, Lock } from "lucide-react";
+import Link from "next/link";
 import RequireAuth from "@/components/RequireAuth";
 import { api, ApiError, baixarArquivo } from "@/lib/api";
 import { calcularStatus } from "@/lib/conduta";
@@ -12,11 +13,9 @@ import { pluralMoeda } from "@/lib/extrato-veracoins";
 import {
   Aluno,
   AlunoResumo,
-  AnoLetivo,
   AtividadePendenciaRead,
   AtividadeResumoItem,
   BoletimAluno,
-  BoletimAnualAluno,
   ConfiguracaoRanking,
   ConteudoAulaRead,
   Escola,
@@ -36,9 +35,7 @@ import {
 import { useAtribuicoes } from "@/lib/useAtribuicoes";
 import { PageHeader } from "@/components/PageHeader";
 import { NotaArredondada } from "@/components/NotaArredondada";
-import { RelatorioTurmaCard } from "@/components/RelatorioTurmaCard";
 import { BoletimTurmaCard } from "@/components/BoletimTurmaCard";
-import { gerarPdfBoletimFinal } from "@/lib/boletim-final-pdf";
 import { AtividadesResumoCard } from "@/components/AtividadesResumoCard";
 import { ExtratoVeracoins } from "@/components/ExtratoVeracoins";
 import { PendenciasAtividadesCard } from "@/components/PendenciasAtividadesCard";
@@ -47,7 +44,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -57,7 +53,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 
 type Aba = "periodo" | "frequencia" | "atividades" | "historico_disciplinar" | "conteudo" | "extrato";
@@ -81,9 +76,9 @@ const ABAS: { value: Aba; label: string; icon: typeof FileText; descricao: strin
   },
   {
     value: "periodo",
-    label: "Boletim",
+    label: "Nota por período",
     icon: FileText,
-    descricao: "Nota final num intervalo de datas (aluno ou turma toda), ou o boletim anual completo com exportação em PDF.",
+    descricao: "Nota parcial de uma disciplina num intervalo de datas (aluno ou turma toda). Para imprimir boletins, use o menu Boletins.",
   },
 ];
 
@@ -105,252 +100,6 @@ function BadgePrazo({ noPrazo }: { noPrazo: boolean | null }) {
       {noPrazo ? "no prazo" : "atrasado"}
     </Badge>
   );
-}
-
-function AjusteNotaDialog({
-  alunoId,
-  disciplinaId,
-  trimestre,
-  ajusteAtual,
-  onSalvo,
-}: {
-  alunoId: number;
-  disciplinaId: number;
-  trimestre: number;
-  ajusteAtual: { id: number; nota_ajustada: number; motivo: string | null } | null;
-  onSalvo: () => void;
-}) {
-  const [aberto, setAberto] = useState(false);
-  const [nota, setNota] = useState(ajusteAtual ? String(ajusteAtual.nota_ajustada) : "");
-  const [motivo, setMotivo] = useState(ajusteAtual?.motivo ?? "");
-  const [salvando, setSalvando] = useState(false);
-
-  function abrir(v: boolean) {
-    if (v) {
-      setNota(ajusteAtual ? String(ajusteAtual.nota_ajustada) : "");
-      setMotivo(ajusteAtual?.motivo ?? "");
-    }
-    setAberto(v);
-  }
-
-  async function salvar() {
-    if (!nota || !motivo.trim()) return;
-    setSalvando(true);
-    try {
-      await api.put("/boletim/ajuste", {
-        aluno_id: alunoId,
-        disciplina_id: disciplinaId,
-        trimestre,
-        nota_ajustada: Number(nota),
-        motivo: motivo.trim(),
-      });
-      toast.success("Nota ajustada com sucesso");
-      setAberto(false);
-      onSalvo();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Erro ao ajustar nota");
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  async function remover() {
-    if (!ajusteAtual) return;
-    if (!confirm("Remover o ajuste e voltar para a nota calculada automaticamente?")) return;
-    setSalvando(true);
-    try {
-      await api.delete(`/boletim/ajuste/${ajusteAtual.id}`);
-      toast.success("Ajuste removido");
-      setAberto(false);
-      onSalvo();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Erro ao remover ajuste");
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  return (
-    <Dialog open={aberto} onOpenChange={abrir}>
-      <DialogTrigger render={<span />}>
-        <Button variant="outline" size="sm">
-          {ajusteAtual ? "Editar ajuste" : "Ajustar nota"}
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Ajustar nota — {trimestre}º trimestre</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <Label title="Substitui a nota calculada automaticamente pelas atividades, sem apagar o histórico de lançamentos.">
-              Nota final ajustada
-            </Label>
-            <Input type="number" step="0.1" value={nota} onChange={(e) => setNota(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label>Motivo do ajuste</Label>
-            <Textarea
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              rows={2}
-              placeholder="Ex: aluno com laudo, decisão pedagógica do conselho de classe..."
-            />
-          </div>
-        </div>
-        <DialogFooter className="sm:justify-between">
-          {ajusteAtual ? (
-            <Button variant="destructive" onClick={remover} disabled={salvando}>
-              Remover ajuste
-            </Button>
-          ) : (
-            <span />
-          )}
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setAberto(false)}>
-              Cancelar
-            </Button>
-            <Button onClick={salvar} disabled={salvando || !nota || !motivo.trim()}>
-              {salvando ? "Salvando..." : "Salvar"}
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-type ModeloBoletim = "final" | "grade" | "detalhado";
-
-const NOMES_MODELO_BOLETIM: Record<ModeloBoletim, string> = {
-  final: "Boletim final (escola)",
-  grade: "Grade por trimestre",
-  detalhado: "Detalhado por disciplina",
-};
-
-interface CabecalhoBoletim {
-  escolaNome: string;
-  anoLetivo: number | null;
-  matricula: string;
-  turma: string;
-}
-
-function desenharCabecalhoBoletim(doc: jsPDF, boletim: BoletimAnualAluno, info: CabecalhoBoletim): number {
-  doc.setFontSize(15);
-  doc.setTextColor(15, 23, 42);
-  doc.text(info.escolaNome || "Boletim Escolar", 14, 17);
-  doc.setFontSize(11);
-  doc.setTextColor(100, 116, 139);
-  doc.text(`Boletim Escolar${info.anoLetivo ? ` — Ano letivo ${info.anoLetivo}` : ""}`, 14, 24);
-
-  doc.setFontSize(10.5);
-  doc.setTextColor(30, 41, 59);
-  const linha =
-    `Aluno: ${boletim.aluno_nome}` +
-    (info.matricula ? `   |   Matrícula: ${info.matricula}` : "") +
-    `   |   Turma: ${info.turma}`;
-  doc.text(linha, 14, 33);
-  doc.setDrawColor(203, 213, 225);
-  doc.line(14, 37, 196, 37);
-  return 44;
-}
-
-const ESTILO_CABECALHO_TABELA = {
-  fillColor: [30, 41, 59] as [number, number, number],
-  textColor: 255,
-  fontStyle: "bold" as const,
-  halign: "center" as const,
-};
-
-function gerarPdfBoletimGrade(boletim: BoletimAnualAluno, info: CabecalhoBoletim) {
-  const doc = new jsPDF();
-  const startY = desenharCabecalhoBoletim(doc, boletim, info);
-
-  autoTable(doc, {
-    startY,
-    head: [
-      [
-        { content: "Disciplina", rowSpan: 2, styles: { valign: "middle", halign: "left" } },
-        { content: "1º Trimestre", colSpan: 2 },
-        { content: "2º Trimestre", colSpan: 2 },
-        { content: "3º Trimestre", colSpan: 2 },
-        { content: "Média Final", rowSpan: 2, styles: { valign: "middle" } },
-        { content: "Situação", rowSpan: 2, styles: { valign: "middle" } },
-      ],
-      ["Nota", "Faltas", "Nota", "Faltas", "Nota", "Faltas"],
-    ],
-    body: boletim.disciplinas.map((disc) => [
-      disc.disciplina_nome,
-      ...disc.trimestres.flatMap((t) => [String(t.nota_final), String(t.total_faltas)]),
-      String(disc.media_final),
-      disc.aprovado ? "Aprovado" : "Reprovado",
-    ]),
-    theme: "grid",
-    headStyles: ESTILO_CABECALHO_TABELA,
-    styles: { fontSize: 9, halign: "center", cellPadding: 4, lineColor: [148, 163, 184], lineWidth: 0.3 },
-    columnStyles: { 0: { halign: "left", fontStyle: "bold" } },
-    alternateRowStyles: { fillColor: [248, 250, 252] },
-    didParseCell: (data) => {
-      if (data.section === "body" && data.column.index === 8) {
-        const aprovado = data.cell.raw === "Aprovado";
-        data.cell.styles.textColor = aprovado ? [4, 120, 87] : [185, 28, 28];
-        data.cell.styles.fontStyle = "bold";
-      }
-    },
-  });
-
-  const finalY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
-  doc.setFontSize(8.5);
-  doc.setTextColor(136, 136, 136);
-  doc.text(
-    `Relatório gerado em ${new Date().toLocaleDateString("pt-BR")}. Nota mínima para aprovação: 6,0.`,
-    14,
-    finalY
-  );
-
-  doc.save(`boletim_${boletim.aluno_nome.replace(/\s+/g, "_")}.pdf`);
-}
-
-function gerarPdfBoletimDetalhado(boletim: BoletimAnualAluno, info: CabecalhoBoletim) {
-  const doc = new jsPDF();
-  let y = desenharCabecalhoBoletim(doc, boletim, info);
-
-  for (const disc of boletim.disciplinas) {
-    if (y > 250) {
-      doc.addPage();
-      y = 20;
-    }
-    doc.setFontSize(12);
-    doc.setTextColor(15, 23, 42);
-    doc.text(disc.disciplina_nome, 14, y);
-    y += 4;
-
-    autoTable(doc, {
-      startY: y,
-      head: [["Trimestre", "Período", "Nota final", "Faltas"]],
-      body: disc.trimestres.map((t) => [
-        `${t.trimestre}º trimestre`,
-        `${formatarData(t.data_inicio)} a ${formatarData(t.data_fim)}`,
-        String(t.nota_final),
-        String(t.total_faltas),
-      ]),
-      theme: "grid",
-      headStyles: ESTILO_CABECALHO_TABELA,
-      styles: { fontSize: 9, cellPadding: 4, lineColor: [148, 163, 184], lineWidth: 0.3 },
-      alternateRowStyles: { fillColor: [248, 250, 252] },
-    });
-
-    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
-    doc.setFontSize(10);
-    doc.setTextColor(51, 65, 85);
-    doc.text(`Média final: ${disc.media_final} · Faltas no ano: ${disc.total_faltas}`, 14, y);
-    const [corR, corG, corB] = disc.aprovado ? [4, 120, 87] : [185, 28, 28];
-    doc.setTextColor(corR, corG, corB);
-    doc.text(disc.aprovado ? "Aprovado" : "Reprovado", 170, y);
-    y += 10;
-  }
-
-  doc.save(`boletim_${boletim.aluno_nome.replace(/\s+/g, "_")}.pdf`);
 }
 
 function normalizarNome(nome: string): string {
@@ -561,13 +310,8 @@ function ConsultarAlunoContent() {
   const [lancamentos, setLancamentos] = useState<LancamentoAlunoRead[] | null>(null);
   const [boletim, setBoletim] = useState<BoletimAluno | null>(null);
   const [boletimTurma, setBoletimTurma] = useState<BoletimAluno[] | null>(null);
-  const [boletimAnual, setBoletimAnual] = useState<BoletimAnualAluno | null>(null);
-  const [carregandoBoletimAnual, setCarregandoBoletimAnual] = useState(false);
   const [escolaNome, setEscolaNome] = useState("");
   const [nomeMoeda, setNomeMoeda] = useState("");
-  const [anoLetivoAtual, setAnoLetivoAtual] = useState<number | null>(null);
-  const [modeloBoletim, setModeloBoletim] = useState<ModeloBoletim>("final");
-  const [gerandoBoletimTurma, setGerandoBoletimTurma] = useState(false);
   const [faltasDetalhe, setFaltasDetalhe] = useState<FaltaRead[] | null>(null);
   const [faltasResumoTurma, setFaltasResumoTurma] = useState<FaltaResumoItem[] | null>(null);
   const [atividadesResumoTurma, setAtividadesResumoTurma] = useState<AtividadeResumoItem[] | null>(null);
@@ -594,21 +338,7 @@ function ConsultarAlunoContent() {
     api.get<Punicao[]>("/punicoes").then(setPunicoes).catch(() => {});
     api.get<Escola>("/escola").then((e) => setEscolaNome(e.nome)).catch(() => {});
     api.get<ConfiguracaoRanking>("/configuracao-ranking").then((c) => setNomeMoeda(c.nome_moeda)).catch(() => {});
-    api
-      .get<AnoLetivo[]>("/anos-letivos")
-      .then((lista) => {
-        const atual = lista.find((a) => a.situacao === "aberto") ?? lista[0];
-        if (atual) setAnoLetivoAtual(atual.ano);
-      })
-      .catch(() => {});
-    const modeloSalvo = localStorage.getItem("sgd_boletim_modelo");
-    if (modeloSalvo === "final" || modeloSalvo === "grade" || modeloSalvo === "detalhado") setModeloBoletim(modeloSalvo);
   }, []);
-
-  function selecionarModeloBoletim(modelo: ModeloBoletim) {
-    setModeloBoletim(modelo);
-    localStorage.setItem("sgd_boletim_modelo", modelo);
-  }
 
   const alunosCompletosPorId = useMemo(
     () => new Map(alunosTurmaCompletos.map((a) => [a.id, a])),
@@ -664,46 +394,10 @@ function ConsultarAlunoContent() {
       });
   }, [turma]);
 
-  async function verBoletimAnual() {
-    if (!alunoId || alunoId === "todos") return;
-    setCarregandoBoletimAnual(true);
-    setBoletimAnual(null);
-    setBoletim(null);
-    setBoletimTurma(null);
-    try {
-      const resultado = await api.get<BoletimAnualAluno>(
-        `/boletim-anual?turma=${encodeURIComponent(turma)}&aluno_id=${alunoId}`
-      );
-      setBoletimAnual(resultado);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Erro ao gerar boletim anual");
-    } finally {
-      setCarregandoBoletimAnual(false);
-    }
-  }
-
-  async function baixarBoletimFinalTurma() {
-    if (!turma) return;
-    setGerandoBoletimTurma(true);
-    try {
-      const boletins = await api.get<BoletimAnualAluno[]>(`/boletim-anual-turma?turma=${encodeURIComponent(turma)}`);
-      await gerarPdfBoletimFinal(
-        boletins,
-        { escolaNome, anoLetivo: anoLetivoAtual, turma },
-        `boletim_final_turma_${turma}`
-      );
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Erro ao gerar o boletim final da turma");
-    } finally {
-      setGerandoBoletimTurma(false);
-    }
-  }
-
   async function consultarPeriodo() {
     if (!alunoId || !disciplinaId) return;
     setBoletim(null);
     setBoletimTurma(null);
-    setBoletimAnual(null);
     try {
       const boletimParams = new URLSearchParams({ turma, disciplina_id: String(disciplinaId) });
       if (dataInicio) boletimParams.set("data_inicio", dataInicio);
@@ -1091,28 +785,13 @@ function ConsultarAlunoContent() {
               <Button onClick={consultarPeriodo} disabled={!alunoId || !disciplinaId}>
                 Consultar
               </Button>
-              <div className="flex flex-wrap items-center gap-3 pt-3 border-t">
-                <span className="text-sm text-muted-foreground mr-auto">
-                  Boletim anual completo, com exportação em PDF:
-                </span>
-                <Button
-                  variant="outline"
-                  onClick={verBoletimAnual}
-                  disabled={!alunoId || alunoId === "todos" || carregandoBoletimAnual}
-                >
-                  {carregandoBoletimAnual ? "Gerando..." : "Ver boletim anual"}
-                </Button>
-                <Button variant="outline" onClick={baixarBoletimFinalTurma} disabled={!turma || gerandoBoletimTurma}>
-                  <Download />
-                  {gerandoBoletimTurma ? "Gerando..." : "Boletim final da turma (PDF)"}
-                </Button>
-              </div>
-              {alunoId === "todos" && (
-                <p className="text-xs text-muted-foreground">
-                  Para ver o boletim anual na tela, selecione um aluno (não &quot;todos&quot;). O boletim
-                  final da turma toda sai em PDF, um aluno por página.
-                </p>
-              )}
+              <p className="text-sm text-muted-foreground pt-3 border-t">
+                Procurando o boletim do ano para imprimir? Agora ele fica no menu{" "}
+                <Link href="/notas/boletins" className="font-medium text-primary underline">
+                  Boletins
+                </Link>
+                .
+              </p>
             </div>
           ) : aba === "historico_disciplinar" ? (
             <div className="space-y-3">
@@ -1225,112 +904,6 @@ function ConsultarAlunoContent() {
         </DialogContent>
       </Dialog>
 
-      {aba === "periodo" && turma && (
-        <RelatorioTurmaCard turma={turma} escolaNome={escolaNome} anoLetivo={anoLetivoAtual} />
-      )}
-
-      {aba === "periodo" && boletimAnual && (
-        <Card>
-          <CardHeader className="flex-row items-center justify-between border-b pb-3 flex-wrap gap-2">
-            <CardTitle>Boletim anual — {boletimAnual.aluno_nome}</CardTitle>
-            <div className="flex items-center gap-2">
-              <Select
-                value={modeloBoletim}
-                onValueChange={(v) => v && selecionarModeloBoletim(v as ModeloBoletim)}
-              >
-                <SelectTrigger className="w-[240px]">
-                  <SelectValue>{(v: string) => `Modelo: ${NOMES_MODELO_BOLETIM[v as ModeloBoletim]}`}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="final">Boletim final (escola)</SelectItem>
-                  <SelectItem value="grade">Grade por trimestre</SelectItem>
-                  <SelectItem value="detalhado">Detalhado por disciplina</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button
-                size="sm"
-                onClick={() => {
-                  const matricula = alunos.find((a) => a.id === boletimAnual.aluno_id)?.matricula ?? "";
-                  const info = { escolaNome, anoLetivo: anoLetivoAtual, matricula, turma };
-                  if (modeloBoletim === "final") {
-                    gerarPdfBoletimFinal([boletimAnual], info, `boletim_final_${boletimAnual.aluno_nome}`).catch(
-                      () => toast.error("Erro ao gerar o PDF do boletim final")
-                    );
-                  } else if (modeloBoletim === "detalhado") {
-                    gerarPdfBoletimDetalhado(boletimAnual, info);
-                  } else {
-                    gerarPdfBoletimGrade(boletimAnual, info);
-                  }
-                }}
-              >
-                <Download />
-                Baixar PDF
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {boletimAnual.disciplinas.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nenhuma disciplina atribuída a essa turma ainda.
-              </p>
-            ) : (
-              boletimAnual.disciplinas.map((disc) => (
-                <div key={disc.disciplina_id} className="rounded-lg border">
-                  <div className="px-3 py-2 border-b flex items-center justify-between bg-muted/40 rounded-t-lg">
-                    <span className="text-sm font-semibold text-foreground">{disc.disciplina_nome}</span>
-                    <Badge className={disc.aprovado ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}>
-                      {disc.aprovado ? "Aprovado" : "Reprovado"}
-                    </Badge>
-                  </div>
-                  <div className="divide-y">
-                    {disc.trimestres.map((t) => (
-                      <div key={t.trimestre} className="px-3 py-2 flex items-center justify-between gap-4">
-                        <span className="text-sm text-foreground">
-                          {t.trimestre}º trimestre
-                          <span className="text-xs text-muted-foreground">
-                            {" "}
-                            ({formatarData(t.data_inicio)} a {formatarData(t.data_fim)})
-                          </span>
-                        </span>
-                        <span className="text-xs text-muted-foreground">{t.total_faltas} falta(s)</span>
-                        <span className="text-sm font-bold text-foreground" title={t.ajuste_motivo ?? undefined}>
-                          {t.nota_ajustada !== null ? (
-                            <>
-                              <span className="text-muted-foreground line-through font-normal">{t.nota_calculada}</span>{" "}
-                              {t.nota_ajustada}
-                            </>
-                          ) : (
-                            <NotaArredondada final={t.nota_final} calculada={t.nota_calculada} />
-                          )}{" "}
-                          / {t.peso_total}
-                        </span>
-                        <AjusteNotaDialog
-                          alunoId={boletimAnual.aluno_id}
-                          disciplinaId={disc.disciplina_id}
-                          trimestre={t.trimestre}
-                          ajusteAtual={
-                            t.ajuste_id !== null
-                              ? { id: t.ajuste_id, nota_ajustada: t.nota_ajustada as number, motivo: t.ajuste_motivo }
-                              : null
-                          }
-                          onSalvo={verBoletimAnual}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="px-3 py-2 border-t flex items-center justify-between">
-                    <span className="text-sm font-semibold text-foreground">
-                      Média final: <NotaArredondada final={disc.media_final} calculada={disc.media_calculada} />
-                    </span>
-                    <span className="text-sm text-muted-foreground">{disc.total_faltas} falta(s) no ano</span>
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      )}
-
       {aba === "periodo" && boletimTurma && (
         <BoletimTurmaCard boletim={boletimTurma} alunosCompletosPorId={alunosCompletosPorId} punicoes={punicoes} />
       )}
@@ -1338,7 +911,7 @@ function ConsultarAlunoContent() {
       {aba === "periodo" && boletim && (
         <Card>
           <CardHeader className="flex-row items-center justify-between border-b pb-3">
-            <CardTitle>Boletim do período</CardTitle>
+            <CardTitle>Nota do período</CardTitle>
             <div className="flex items-center gap-3">
               <span className="text-xs text-muted-foreground">{boletim.total_faltas} falta(s)</span>
               <span className="text-sm font-bold text-foreground">

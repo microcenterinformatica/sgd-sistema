@@ -27,6 +27,7 @@ import {
   Landmark,
   ChevronRight,
   NotebookPen,
+  FileText,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
@@ -78,6 +79,7 @@ const ITENS_NOTAS = [
   { href: "/notas/atividades", label: "Registro de Atividades", icon: ListChecks },
   { href: "/notas/frequencia", label: "Frequência", icon: CalendarCheck },
   { href: "/notas/consultar-aluno", label: "Consultas", icon: Search },
+  { href: "/notas/boletins", label: "Boletins", icon: FileText },
   { href: "/notas/observacoes", label: "Observações Pedagógicas", icon: NotebookPen },
 ];
 
