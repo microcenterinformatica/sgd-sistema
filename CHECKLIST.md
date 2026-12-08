@@ -6,6 +6,15 @@ Legenda: `[x]` feito · `[ ]` a fazer · `[~]` em andamento · 🚀 em produçã
 
 ## 🔧 Mudança atual
 
+### Boletim final (modelo da escola, melhorado) — 08/12
+**Objetivo:** Consultas > Boletim: 3 trimestres com notas e faltas por disciplina, resultado automático, assinaturas e turma toda em 1 PDF
+- [x] Combinar regra/tela com o usuário
+- [x] Backend (professor, endpoint da turma) + testes
+- [x] Frontend (PDF + botões)
+- [~] Testar local (testes automáticos ok; falta conferir na tela)
+- [x] Commit
+- [ ] Push / deploy (Render + Vercel) + conferir em produção
+
 ### Relatório pedagógico: disciplinas em ordem fixa — 29/11
 **Objetivo:** Português, Matemática, C. Humanas, C. Natureza (demais depois, em ordem alfabética), igual ao relatório da turma
 - [x] Combinar com o usuário

@@ -38,6 +38,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { NotaArredondada } from "@/components/NotaArredondada";
 import { RelatorioTurmaCard } from "@/components/RelatorioTurmaCard";
 import { BoletimTurmaCard } from "@/components/BoletimTurmaCard";
+import { gerarPdfBoletimFinal } from "@/lib/boletim-final-pdf";
 import { AtividadesResumoCard } from "@/components/AtividadesResumoCard";
 import { ExtratoVeracoins } from "@/components/ExtratoVeracoins";
 import { PendenciasAtividadesCard } from "@/components/PendenciasAtividadesCard";
@@ -218,6 +219,14 @@ function AjusteNotaDialog({
     </Dialog>
   );
 }
+
+type ModeloBoletim = "final" | "grade" | "detalhado";
+
+const NOMES_MODELO_BOLETIM: Record<ModeloBoletim, string> = {
+  final: "Boletim final (escola)",
+  grade: "Grade por trimestre",
+  detalhado: "Detalhado por disciplina",
+};
 
 interface CabecalhoBoletim {
   escolaNome: string;
@@ -557,7 +566,8 @@ function ConsultarAlunoContent() {
   const [escolaNome, setEscolaNome] = useState("");
   const [nomeMoeda, setNomeMoeda] = useState("");
   const [anoLetivoAtual, setAnoLetivoAtual] = useState<number | null>(null);
-  const [modeloBoletim, setModeloBoletim] = useState<"grade" | "detalhado">("grade");
+  const [modeloBoletim, setModeloBoletim] = useState<ModeloBoletim>("final");
+  const [gerandoBoletimTurma, setGerandoBoletimTurma] = useState(false);
   const [faltasDetalhe, setFaltasDetalhe] = useState<FaltaRead[] | null>(null);
   const [faltasResumoTurma, setFaltasResumoTurma] = useState<FaltaResumoItem[] | null>(null);
   const [atividadesResumoTurma, setAtividadesResumoTurma] = useState<AtividadeResumoItem[] | null>(null);
@@ -592,10 +602,10 @@ function ConsultarAlunoContent() {
       })
       .catch(() => {});
     const modeloSalvo = localStorage.getItem("sgd_boletim_modelo");
-    if (modeloSalvo === "grade" || modeloSalvo === "detalhado") setModeloBoletim(modeloSalvo);
+    if (modeloSalvo === "final" || modeloSalvo === "grade" || modeloSalvo === "detalhado") setModeloBoletim(modeloSalvo);
   }, []);
 
-  function selecionarModeloBoletim(modelo: "grade" | "detalhado") {
+  function selecionarModeloBoletim(modelo: ModeloBoletim) {
     setModeloBoletim(modelo);
     localStorage.setItem("sgd_boletim_modelo", modelo);
   }
@@ -669,6 +679,23 @@ function ConsultarAlunoContent() {
       toast.error(err instanceof ApiError ? err.message : "Erro ao gerar boletim anual");
     } finally {
       setCarregandoBoletimAnual(false);
+    }
+  }
+
+  async function baixarBoletimFinalTurma() {
+    if (!turma) return;
+    setGerandoBoletimTurma(true);
+    try {
+      const boletins = await api.get<BoletimAnualAluno[]>(`/boletim-anual-turma?turma=${encodeURIComponent(turma)}`);
+      await gerarPdfBoletimFinal(
+        boletins,
+        { escolaNome, anoLetivo: anoLetivoAtual, turma },
+        `boletim_final_turma_${turma}`
+      );
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Erro ao gerar o boletim final da turma");
+    } finally {
+      setGerandoBoletimTurma(false);
     }
   }
 
@@ -1075,11 +1102,15 @@ function ConsultarAlunoContent() {
                 >
                   {carregandoBoletimAnual ? "Gerando..." : "Ver boletim anual"}
                 </Button>
+                <Button variant="outline" onClick={baixarBoletimFinalTurma} disabled={!turma || gerandoBoletimTurma}>
+                  <Download />
+                  {gerandoBoletimTurma ? "Gerando..." : "Boletim final da turma (PDF)"}
+                </Button>
               </div>
               {alunoId === "todos" && (
                 <p className="text-xs text-muted-foreground">
-                  O boletim anual é individual — selecione um aluno específico (não &quot;todos&quot;) pra
-                  vê-lo. A consulta por período funciona pra turma toda.
+                  Para ver o boletim anual na tela, selecione um aluno (não &quot;todos&quot;). O boletim
+                  final da turma toda sai em PDF, um aluno por página.
                 </p>
               )}
             </div>
@@ -1205,14 +1236,13 @@ function ConsultarAlunoContent() {
             <div className="flex items-center gap-2">
               <Select
                 value={modeloBoletim}
-                onValueChange={(v) => v && selecionarModeloBoletim(v as "grade" | "detalhado")}
+                onValueChange={(v) => v && selecionarModeloBoletim(v as ModeloBoletim)}
               >
-                <SelectTrigger className="w-[220px]">
-                  <SelectValue>
-                    {(v: string) => (v === "grade" ? "Modelo: Grade por trimestre" : "Modelo: Detalhado por disciplina")}
-                  </SelectValue>
+                <SelectTrigger className="w-[240px]">
+                  <SelectValue>{(v: string) => `Modelo: ${NOMES_MODELO_BOLETIM[v as ModeloBoletim]}`}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="final">Boletim final (escola)</SelectItem>
                   <SelectItem value="grade">Grade por trimestre</SelectItem>
                   <SelectItem value="detalhado">Detalhado por disciplina</SelectItem>
                 </SelectContent>
@@ -1222,7 +1252,11 @@ function ConsultarAlunoContent() {
                 onClick={() => {
                   const matricula = alunos.find((a) => a.id === boletimAnual.aluno_id)?.matricula ?? "";
                   const info = { escolaNome, anoLetivo: anoLetivoAtual, matricula, turma };
-                  if (modeloBoletim === "detalhado") {
+                  if (modeloBoletim === "final") {
+                    gerarPdfBoletimFinal([boletimAnual], info, `boletim_final_${boletimAnual.aluno_nome}`).catch(
+                      () => toast.error("Erro ao gerar o PDF do boletim final")
+                    );
+                  } else if (modeloBoletim === "detalhado") {
                     gerarPdfBoletimDetalhado(boletimAnual, info);
                   } else {
                     gerarPdfBoletimGrade(boletimAnual, info);

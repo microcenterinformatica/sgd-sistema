@@ -53,9 +53,24 @@ class BoletimDisciplinaAnual(SQLModel):
     media_final: float
     aprovado: bool
     total_faltas: int
+    # Professor(es) atribuído(s) à disciplina na turma, separados por " / ".
+    professor_nome: Optional[str] = None
+    # Fundamental 1, disciplinas do regente: a falta é do dia e se repete em todas elas.
+    faltas_compartilhadas: bool = False
+
+
+class ResumoDisciplinarAno(SQLModel):
+    """Ocorrências individuais lançadas por pessoas no ano letivo (sem as automáticas e as de turma)."""
+    infracoes: int
+    meritos: int
+    pontos_atuais: int
 
 
 class BoletimAnualAluno(SQLModel):
     aluno_id: int
     aluno_nome: str
+    matricula: Optional[str] = None
     disciplinas: list[BoletimDisciplinaAnual]
+    # Faltas do ano sem repetir a falta do dia do regente (Fundamental 1) em cada disciplina dele.
+    total_faltas_ano: int = 0
+    resumo_disciplinar: Optional[ResumoDisciplinarAno] = None

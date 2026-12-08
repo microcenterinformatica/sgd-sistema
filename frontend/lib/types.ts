@@ -224,6 +224,20 @@ export interface AtividadeNaoEntregueRead {
   data: string;
 }
 
+export interface IndicadorMensal {
+  aluno_id: number;
+  aluno_nome: string;
+  turma: string | null;
+  ano_mes: string;
+  qtd_faltas_injustificadas: number;
+  qtd_infracoes: number;
+  peso_infracoes: number;
+  qtd_atividades_propostas: number;
+  qtd_atividades_nao_entregues: number;
+  pct_nao_entrega: number | null;
+  nota_media: number | null;
+}
+
 export interface ChamadaAlunoStatus {
   aluno_id: number;
   aluno_nome: string;
@@ -368,12 +382,25 @@ export interface BoletimDisciplinaAnual {
   media_final: number;
   aprovado: boolean;
   total_faltas: number;
+  professor_nome: string | null;
+  /** Fundamental 1, disciplinas do regente: a falta é do dia e se repete em todas elas. */
+  faltas_compartilhadas: boolean;
+}
+
+export interface ResumoDisciplinarAno {
+  infracoes: number;
+  meritos: number;
+  pontos_atuais: number;
 }
 
 export interface BoletimAnualAluno {
   aluno_id: number;
   aluno_nome: string;
+  matricula: string | null;
   disciplinas: BoletimDisciplinaAnual[];
+  /** Faltas do ano, sem repetir a falta do dia do regente em cada disciplina dele. */
+  total_faltas_ano: number;
+  resumo_disciplinar: ResumoDisciplinarAno | null;
 }
 
 export interface LancamentoAlunoRead {

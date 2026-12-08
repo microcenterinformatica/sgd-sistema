@@ -1,7 +1,7 @@
 from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, status
-from sqlmodel import select
+from sqlmodel import func, select
 
 from app.api.deps import CurrentUserDep, SessionDep
 from app.core.permissoes import falta_agrupada_por_dia, verificar_permissao_turma_disciplina
@@ -14,8 +14,10 @@ from app.models.categoria_atividade import CategoriaAtividade, TipoCategoria
 from app.models.configuracao_periodo import ConfiguracaoPeriodo
 from app.models.disciplina import Disciplina
 from app.models.lancamento import Lancamento
-from app.models.registro_disciplinar import RegistroDisciplinar
+from app.models.professor import Professor
+from app.models.registro_disciplinar import RegistroDisciplinar, TipoRegistro
 from app.models.registro_falta import RegistroFalta
+from app.api.routes.registros import DESCRICOES_FORA_DA_PONTUACAO
 from app.services.arredondamento import arredondar_nota
 from app.schemas.ajuste_nota import AjusteNotaCreate, AjusteNotaRead
 from app.schemas.boletim import (
@@ -24,6 +26,7 @@ from app.schemas.boletim import (
     BoletimDisciplinaAnual,
     BoletimGrupoPeso,
     BoletimTrimestre,
+    ResumoDisciplinarAno,
 )
 
 router = APIRouter(tags=["boletim"])
@@ -352,11 +355,8 @@ def calcular_boletim(
     )
 
 
-@router.get("/boletim-anual", response_model=BoletimAnualAluno)
-def calcular_boletim_anual(
-    turma: str, aluno_id: int, session: SessionDep, usuario_atual: CurrentUserDep
-):
-    config = session.get(ConfiguracaoPeriodo, usuario_atual.escola_id)
+def _datas_dos_trimestres(session: SessionDep, escola_id: int) -> list[tuple[int, date, date]]:
+    config = session.get(ConfiguracaoPeriodo, escola_id)
     trimestres_datas = (
         [
             (1, config.trimestre1_inicio, config.trimestre1_fim),
@@ -371,62 +371,173 @@ def calcular_boletim_anual(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Configure as datas dos 3 trimestres antes de gerar o boletim anual (tela Configurações).",
         )
+    return trimestres_datas
 
+
+def _professores_por_disciplina(session: SessionDep, escola_id: int, turma: str) -> dict[int, str]:
+    linhas = session.exec(
+        select(Atribuicao.disciplina_id, Professor.nome)
+        .join(Professor, Professor.id == Atribuicao.professor_id)
+        .where(Atribuicao.escola_id == escola_id, Atribuicao.turma == turma)
+        .order_by(Professor.nome)
+    ).all()
+    nomes: dict[int, list[str]] = {}
+    for disciplina_id, nome in linhas:
+        if nome not in nomes.setdefault(disciplina_id, []):
+            nomes[disciplina_id].append(nome)
+    return {d: " / ".join(n) for d, n in nomes.items()}
+
+
+def _faltas_do_ano(
+    session: SessionDep, escola_id: int, aluno_ids: list[int], inicio: date, fim: date
+) -> dict[int, int]:
+    """Cada registro de falta conta uma vez: a falta do dia do regente (Fundamental 1, sem
+    disciplina) não se multiplica pelas disciplinas dele."""
+    if not aluno_ids:
+        return {}
+    linhas = session.exec(
+        select(RegistroFalta.aluno_id, func.count())
+        .where(
+            RegistroFalta.escola_id == escola_id,
+            RegistroFalta.aluno_id.in_(aluno_ids),
+            RegistroFalta.data >= inicio,
+            RegistroFalta.data <= fim,
+        )
+        .group_by(RegistroFalta.aluno_id)
+    ).all()
+    return {aluno_id: total for aluno_id, total in linhas}
+
+
+def _resumo_disciplinar_do_ano(
+    session: SessionDep, alunos: list[Aluno], inicio: date, fim: date
+) -> dict[int, ResumoDisciplinarAno]:
+    """Infrações e méritos individuais lançados por pessoas no ano letivo. Ficam de fora os
+    registros automáticos (recuperação, bônus) e os méritos/remoções lançados para a turma."""
+    contagem: dict[int, dict[TipoRegistro, int]] = {a.id: {} for a in alunos}
+    if alunos:
+        linhas = session.exec(
+            select(RegistroDisciplinar.aluno_id, RegistroDisciplinar.tipo, func.count())
+            .where(
+                RegistroDisciplinar.aluno_id.in_(list(contagem)),
+                RegistroDisciplinar.registrado_por_usuario_id.is_not(None),
+                RegistroDisciplinar.descricao.not_in(DESCRICOES_FORA_DA_PONTUACAO),
+                RegistroDisciplinar.data_hora >= _inicio_do_dia_local_em_utc(inicio),
+                RegistroDisciplinar.data_hora < _inicio_do_dia_local_em_utc(fim + timedelta(days=1)),
+            )
+            .group_by(RegistroDisciplinar.aluno_id, RegistroDisciplinar.tipo)
+        ).all()
+        for aluno_id, tipo, total in linhas:
+            contagem[aluno_id][tipo] = total
+    return {
+        a.id: ResumoDisciplinarAno(
+            infracoes=contagem[a.id].get(TipoRegistro.infracao, 0),
+            meritos=contagem[a.id].get(TipoRegistro.merito, 0),
+            pontos_atuais=a.pontos_atuais,
+        )
+        for a in alunos
+    }
+
+
+def _montar_boletins_anuais(
+    session: SessionDep, escola_id: int, turma: str, alunos: list[Aluno]
+) -> list[BoletimAnualAluno]:
+    """Boletim anual de cada aluno informado. Calcula cada disciplina/trimestre uma vez só
+    para todos os alunos (a turma toda sai no mesmo número de consultas que um aluno)."""
+    trimestres_datas = _datas_dos_trimestres(session, escola_id)
+    aluno_id_unico = alunos[0].id if len(alunos) == 1 else None
+    professores = _professores_por_disciplina(session, escola_id, turma)
+    disciplinas_por_aluno: dict[int, list[BoletimDisciplinaAnual]] = {a.id: [] for a in alunos}
+
+    for disciplina in disciplinas_da_turma(session, escola_id, turma):
+        por_trimestre = [
+            (
+                numero,
+                inicio,
+                fim,
+                {
+                    b.aluno_id: b
+                    for b in _calcular_boletim(
+                        session, escola_id, turma, disciplina.id, inicio, fim, aluno_id_unico, numero
+                    )
+                },
+            )
+            for numero, inicio, fim in trimestres_datas
+        ]
+        compartilhadas = falta_agrupada_por_dia(session, escola_id, turma, disciplina.id)
+        for aluno in alunos:
+            trimestres: list[BoletimTrimestre] = []
+            for numero, inicio, fim, boletins in por_trimestre:
+                b = boletins[aluno.id]
+                trimestres.append(
+                    BoletimTrimestre(
+                        trimestre=numero,
+                        data_inicio=inicio,
+                        data_fim=fim,
+                        grupos=b.grupos,
+                        peso_total=b.peso_total,
+                        nota_calculada=b.nota_calculada,
+                        nota_final=b.nota_final,
+                        nota_ajustada=b.nota_ajustada,
+                        ajuste_motivo=b.ajuste_motivo,
+                        ajuste_id=b.ajuste_id,
+                        total_faltas=b.total_faltas,
+                        faltas_justificadas=b.faltas_justificadas,
+                    )
+                )
+            # Média das notas finais (já arredondadas) dos 3 trimestres, também arredondada;
+            # a aprovação usa a média arredondada.
+            media_calculada = round(sum(t.nota_final for t in trimestres) / 3, 2)
+            media_final = arredondar_nota(media_calculada)
+            disciplinas_por_aluno[aluno.id].append(
+                BoletimDisciplinaAnual(
+                    disciplina_id=disciplina.id,
+                    disciplina_nome=disciplina.nome,
+                    trimestres=trimestres,
+                    media_calculada=media_calculada,
+                    media_final=media_final,
+                    aprovado=media_final >= 6,
+                    total_faltas=sum(t.total_faltas for t in trimestres),
+                    professor_nome=professores.get(disciplina.id),
+                    faltas_compartilhadas=compartilhadas,
+                )
+            )
+
+    inicio_ano, fim_ano = trimestres_datas[0][1], trimestres_datas[2][2]
+    faltas_ano = _faltas_do_ano(session, escola_id, [a.id for a in alunos], inicio_ano, fim_ano)
+    resumos = _resumo_disciplinar_do_ano(session, alunos, inicio_ano, fim_ano)
+    return [
+        BoletimAnualAluno(
+            aluno_id=aluno.id,
+            aluno_nome=aluno.nome,
+            matricula=aluno.matricula,
+            disciplinas=disciplinas_por_aluno[aluno.id],
+            total_faltas_ano=faltas_ano.get(aluno.id, 0),
+            resumo_disciplinar=resumos[aluno.id],
+        )
+        for aluno in alunos
+    ]
+
+
+@router.get("/boletim-anual", response_model=BoletimAnualAluno)
+def calcular_boletim_anual(
+    turma: str, aluno_id: int, session: SessionDep, usuario_atual: CurrentUserDep
+):
+    _datas_dos_trimestres(session, usuario_atual.escola_id)
     alunos = _listar_alunos_por_turma(session, usuario_atual.escola_id, turma)
     aluno = next((a for a in alunos if a.id == aluno_id), None)
     if aluno is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Aluno não encontrado nesta turma")
+    return _montar_boletins_anuais(session, usuario_atual.escola_id, turma, [aluno])[0]
 
-    resultado_disciplinas: list[BoletimDisciplinaAnual] = []
-    for disciplina in disciplinas_da_turma(session, usuario_atual.escola_id, turma):
-        trimestres: list[BoletimTrimestre] = []
-        notas_finais: list[float] = []
-        faltas_disciplina = 0
-        for numero, inicio, fim in trimestres_datas:
-            boletins = _calcular_boletim(
-                session, usuario_atual.escola_id, turma, disciplina.id, inicio, fim, aluno_id, numero
-            )
-            boletim_aluno = boletins[0]
-            trimestres.append(
-                BoletimTrimestre(
-                    trimestre=numero,
-                    data_inicio=inicio,
-                    data_fim=fim,
-                    grupos=boletim_aluno.grupos,
-                    peso_total=boletim_aluno.peso_total,
-                    nota_calculada=boletim_aluno.nota_calculada,
-                    nota_final=boletim_aluno.nota_final,
-                    nota_ajustada=boletim_aluno.nota_ajustada,
-                    ajuste_motivo=boletim_aluno.ajuste_motivo,
-                    ajuste_id=boletim_aluno.ajuste_id,
-                    total_faltas=boletim_aluno.total_faltas,
-                    faltas_justificadas=boletim_aluno.faltas_justificadas,
-                )
-            )
-            notas_finais.append(boletim_aluno.nota_final)
-            faltas_disciplina += boletim_aluno.total_faltas
 
-        # Média das notas finais (já arredondadas) dos 3 trimestres, também arredondada;
-        # a aprovação usa a média arredondada.
-        media_calculada = round(sum(notas_finais) / 3, 2)
-        media_final = arredondar_nota(media_calculada)
-        resultado_disciplinas.append(
-            BoletimDisciplinaAnual(
-                disciplina_id=disciplina.id,
-                disciplina_nome=disciplina.nome,
-                trimestres=trimestres,
-                media_calculada=media_calculada,
-                media_final=media_final,
-                aprovado=media_final >= 6,
-                total_faltas=faltas_disciplina,
-            )
-        )
-
-    return BoletimAnualAluno(
-        aluno_id=aluno.id,
-        aluno_nome=aluno.nome,
-        disciplinas=resultado_disciplinas,
-    )
+@router.get("/boletim-anual-turma", response_model=list[BoletimAnualAluno])
+def calcular_boletim_anual_turma(turma: str, session: SessionDep, usuario_atual: CurrentUserDep):
+    """Boletim anual de todos os alunos da turma, na ordem da chamada (PDF da turma toda)."""
+    _datas_dos_trimestres(session, usuario_atual.escola_id)
+    alunos = _listar_alunos_por_turma(session, usuario_atual.escola_id, turma)
+    if not alunos:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nenhum aluno nesta turma")
+    return _montar_boletins_anuais(session, usuario_atual.escola_id, turma, alunos)
 
 
 def _get_aluno_para_ajuste(session: SessionDep, aluno_id: int, escola_id: int) -> Aluno:
