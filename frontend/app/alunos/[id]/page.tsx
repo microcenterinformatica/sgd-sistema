@@ -51,7 +51,11 @@ type MeritoForm = z.infer<typeof meritoSchema>;
 
 function ProfessorSelect({ professores, value, onChange }: { professores: Professor[]; value?: string; onChange: (v: string) => void }) {
   return (
-    <Select value={value || undefined} onValueChange={(v) => onChange(v ?? "")}>
+    <Select
+      value={value || undefined}
+      onValueChange={(v) => onChange(v ?? "")}
+      items={professores.map((p) => ({ value: String(p.id), label: p.nome }))}
+    >
       <SelectTrigger className="w-full h-12 text-base">
         <SelectValue placeholder="Professor (opcional)" />
       </SelectTrigger>
@@ -110,7 +114,11 @@ function RegistrarInfracao({
               control={control}
               name="regra_id"
               render={({ field }) => (
-                <Select value={field.value || undefined} onValueChange={(v) => field.onChange(v ?? "")}>
+                <Select
+                  value={field.value || undefined}
+                  onValueChange={(v) => field.onChange(v ?? "")}
+                  items={regras.map((r) => ({ value: String(r.id), label: `${r.descricao} (${r.peso} pts)` }))}
+                >
                   <SelectTrigger className="w-full h-12 text-base" aria-invalid={!!errors.regra_id}>
                     <SelectValue placeholder="Selecione a regra..." />
                   </SelectTrigger>
